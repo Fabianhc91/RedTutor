@@ -172,13 +172,16 @@ stages:
                 echo "##vso[task.logissue type=error]PHPUnit no genero coverage.xml"; exit 1; }
             displayName: Ejecutar pruebas unitarias
           - script: |
-              echo "== Metricas de coverage.xml"
+              echo "== Driver cargado"
+              php -m | grep -i -E "pcov|xdebug"
+              php --ri pcov 2>/dev/null | head -n 15
+              echo "== Metricas del coverage.xml"
               grep -o '<metrics[^>]*>' coverage.xml | head -n 3
               echo "== Archivos medidos"
               grep -c '<file ' coverage.xml || true
               echo "== phpunit.xml"
               cat phpunit.xml
-            displayName: Diagnostico de cobertura            
+            displayName: Diagnostico de cobertura           
           - script: |
               python3 - <<'PY'
               import os, sys
