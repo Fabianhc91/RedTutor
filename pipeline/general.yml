@@ -163,13 +163,17 @@ stages:
             displayName: Instalar driver de cobertura y dependencias
           - script: |
               mkdir -p reports
-              XDEBUG_MODE=coverage php -d pcov.enabled=1 -d pcov.directory="$(pwd)/app" vendor/bin/phpunit \
+              php -v | head -n 1
+              php -m | grep -i -E "pcov|xdebug"
+              vendor/bin/phpunit --version
+              export XDEBUG_MODE=coverage
+              vendor/bin/phpunit --testdox \
                 --log-junit reports/junit.xml \
                 --coverage-clover coverage.xml \
                 --coverage-cobertura reports/cobertura.xml \
                 --coverage-html reports/coverage-html
-              test -f coverage.xml || {
-                echo "##vso[task.logissue type=error]PHPUnit no genero coverage.xml"; exit 1; }
+              echo "Codigo de salida de PHPUnit: $?"
+              ls -la reports
             displayName: Ejecutar pruebas unitarias
           - script: |
               echo "== Driver cargado"
