@@ -163,7 +163,7 @@ stages:
             displayName: Instalar driver de cobertura y dependencias
           - script: |
               mkdir -p reports
-              XDEBUG_MODE=coverage php -d pcov.directory=app vendor/bin/phpunit \
+              XDEBUG_MODE=coverage php -d pcov.enabled=1 -d pcov.directory="$(pwd)/app" vendor/bin/phpunit \
                 --log-junit reports/junit.xml \
                 --coverage-clover coverage.xml \
                 --coverage-cobertura reports/cobertura.xml \
@@ -171,6 +171,14 @@ stages:
               test -f coverage.xml || {
                 echo "##vso[task.logissue type=error]PHPUnit no genero coverage.xml"; exit 1; }
             displayName: Ejecutar pruebas unitarias
+          - script: |
+              echo "== Metricas de coverage.xml"
+              grep -o '<metrics[^>]*>' coverage.xml | head -n 3
+              echo "== Archivos medidos"
+              grep -c '<file ' coverage.xml || true
+              echo "== phpunit.xml"
+              cat phpunit.xml
+            displayName: Diagnostico de cobertura            
           - script: |
               python3 - <<'PY'
               import os, sys
