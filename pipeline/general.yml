@@ -172,8 +172,10 @@ stages:
                 --coverage-clover coverage.xml \
                 --coverage-cobertura reports/cobertura.xml \
                 --coverage-html reports/coverage-html
-              echo "Codigo de salida de PHPUnit: $?"
+              RC=$?
+              echo "Codigo de salida de PHPUnit: $RC"
               ls -la reports
+              exit $RC
             displayName: Ejecutar pruebas unitarias
           - script: |
               echo "== Driver cargado"

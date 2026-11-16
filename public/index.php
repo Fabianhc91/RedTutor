@@ -11,8 +11,13 @@ if ($uri === '') {
     $uri = '/';
 }
 
-$assetPath = __DIR__ . $uri;
-if (is_file($assetPath)) {
+$publicDir = realpath(__DIR__);
+$assetPath = realpath(__DIR__ . '/' . ltrim($uri, '/'));
+
+// Solo se sirven archivos que estén dentro de public/
+if ($assetPath !== false
+    && strpos($assetPath, $publicDir . DIRECTORY_SEPARATOR) === 0
+    && is_file($assetPath)) {
     return false;
 }
 
