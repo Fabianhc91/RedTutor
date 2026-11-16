@@ -1,20 +1,8 @@
-# Credenciales y configuración local (nunca subir)
 .env
-
-# Dependencias (se instalan con: composer install)
 vendor/
-
-# Reportes y archivos generados por pruebas y análisis
 reports/
 coverage.xml
-.phpunit.result.cache
 .scannerwork/
-
-# Editor y sistema operativo
-.vscode/
-.idea/
-.DS_Store
-Thumbs.db
-
-# Registros
+.phpunit.result.cache
+/.vscode/
 *.log
