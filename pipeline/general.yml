@@ -1,0 +1,188 @@
+# Pipeline de validaciones para Pull Requests - RedTutor (PHP + Composer + PHPUnit + MySQL)
+# Flujo de ramas obligatorio: feature/* -> Develop -> Integration -> main
+# Se activa SOLO por politica de rama (Build validation) en Develop, Integration y main.
+trigger: none
+
+pool:
+  vmImage: ubuntu-latest
+
+variables:
+  COVERAGE_THRESHOLD: 20        # % minimo de cobertura definido por el grupo
+  CVSS_FAIL_THRESHOLD: 7        # falla si hay dependencias con CVSS >= 7
+  DEPCHECK_VERSION: 12.1.0
+  GITLEAKS_VERSION: 8.21.2
+
+stages:
+
+  # ---------------------------------------------------------------
+  # Etapa 0: valida que el PR respete el orden del flujo de ramas
+  # ---------------------------------------------------------------
+  - stage: Contexto
+    displayName: Validar flujo de ramas
+    jobs:
+      - job: Flujo
+        displayName: Verificar origen y destino del Pull Request
+        steps:
+          - checkout: none
+          - script: |
+              if [ "$(Build.Reason)" != "PullRequest" ]; then
+                echo "Ejecucion manual: no se valida el flujo de ramas."
+                exit 0
+              fi
+
+              SRC="$(System.PullRequest.SourceBranch)"
+              DST="$(System.PullRequest.TargetBranch)"
+              SRC_L="${SRC,,}"
+              OK=0
+              echo "Pull Request #$(System.PullRequest.PullRequestId): $SRC -> $DST"
+
+              case "$DST" in
+                refs/heads/Develop)
+                  MOMENTO="Momento 1: Feature -> Develop"
+                  [[ "$SRC_L" == refs/heads/feature/* ]] && OK=1 ;;
+                refs/heads/Integration)
+                  MOMENTO="Momento 2: Develop -> Integration"
+                  [[ "$SRC" == "refs/heads/Develop" ]] && OK=1 ;;
+                refs/heads/main)
+                  MOMENTO="Momento 3: Integration -> main"
+                  [[ "$SRC" == "refs/heads/Integration" ]] && OK=1 ;;
+                *)
+                  MOMENTO="Rama destino no contemplada en el flujo"
+                  OK=1 ;;
+              esac
+
+              echo "$MOMENTO"
+              if [ "$OK" -ne 1 ]; then
+                echo "##vso[task.logissue type=error]Flujo de ramas invalido: $SRC no puede hacer PR hacia $DST. El orden es feature/* -> Develop -> Integration -> main."
+                exit 1
+              fi
+              echo "Flujo de ramas valido."
+            displayName: Validar orden del flujo y mostrar el momento
+
+  # ---------------------------------------------------------------
+  # Etapa 1: validaciones obligatorias (se ejecutan en los 3 momentos)
+  # ---------------------------------------------------------------
+  - stage: Validaciones
+    displayName: Validaciones de seguridad y calidad
+    dependsOn: Contexto
+    jobs:
+
+      # (d) Deteccion de secretos o credenciales expuestas
+      - job: Secretos
+        displayName: Deteccion de secretos (Gitleaks)
+        steps:
+          - checkout: self
+          - script: |
+              mkdir -p reports
+              curl -sSL -o gitleaks.tgz "https://github.com/gitleaks/gitleaks/releases/download/v$(GITLEAKS_VERSION)/gitleaks_$(GITLEAKS_VERSION)_linux_x64.tar.gz"
+              tar -xzf gitleaks.tgz gitleaks
+              ./gitleaks detect --source . --no-git --redact \
+                --report-format json --report-path reports/gitleaks.json \
+                --exit-code 1 --verbose
+            displayName: Escanear el repositorio en busca de secretos
+          - task: PublishPipelineArtifact@1
+            condition: always()
+            inputs:
+              targetPath: reports
+              artifact: reporte-secretos
+
+      # (a) Analisis estatico de seguridad (SAST)
+      - job: SAST
+        displayName: Analisis estatico de seguridad (Semgrep)
+        steps:
+          - checkout: self
+          - script: |
+              mkdir -p reports
+              pip3 install --user semgrep
+              export PATH="$PATH:$HOME/.local/bin"
+              semgrep scan --config p/php --config p/owasp-top-ten --metrics=off --error \
+                --json-output=reports/semgrep.json --text-output=reports/semgrep.txt \
+                app public routes
+            displayName: Ejecutar SAST
+          - task: PublishPipelineArtifact@1
+            condition: always()
+            inputs:
+              targetPath: reports
+              artifact: reporte-sast
+
+      # (b) Vulnerabilidades en dependencias (OWASP Dependency-Check, alineado con OWASP Top 10: A06)
+      - job: DependencyCheck
+        displayName: OWASP Dependency-Check
+        timeoutInMinutes: 60
+        steps:
+          - checkout: self
+          - task: Cache@2
+            inputs:
+              key: 'depcheck | "$(Agent.OS)" | v1'
+              path: $(Pipeline.Workspace)/dc-data
+            displayName: Cache de la base de datos de vulnerabilidades
+          - script: |
+              mkdir -p reports
+              curl -sSL -o dc.zip "https://github.com/dependency-check/DependencyCheck/releases/download/v$(DEPCHECK_VERSION)/dependency-check-$(DEPCHECK_VERSION)-release.zip"
+              unzip -q dc.zip
+              ./dependency-check/bin/dependency-check.sh \
+                --project RedTutor --scan composer.lock \
+                --format HTML --format JSON --out reports \
+                --data "$(Pipeline.Workspace)/dc-data" \
+                --nvdApiKey "$NVD_API_KEY" \
+                --failOnCVSS $(CVSS_FAIL_THRESHOLD)
+            displayName: Analizar dependencias de Composer
+            env:
+              NVD_API_KEY: $(NVD_API_KEY)     # variable secreta del pipeline
+          - task: PublishPipelineArtifact@1
+            condition: always()
+            inputs:
+              targetPath: reports
+              artifact: reporte-dependency-check
+
+      # (c) Pruebas unitarias y cobertura con umbral minimo
+      - job: PruebasCobertura
+        displayName: Pruebas unitarias y cobertura (PHPUnit)
+        steps:
+          - checkout: self
+          - script: |
+              sudo systemctl start mysql
+              for i in $(seq 1 20); do mysqladmin ping --silent && break; sleep 2; done
+              # Las pruebas se conectan como root sin contrasena
+              sudo mysql -uroot -proot -e "ALTER USER 'root'@'localhost' IDENTIFIED WITH mysql_native_password BY ''; FLUSH PRIVILEGES;" \
+                || sudo mysql -e "ALTER USER 'root'@'localhost' IDENTIFIED WITH mysql_native_password BY ''; FLUSH PRIVILEGES;"
+            displayName: Iniciar MySQL para las pruebas
+          - script: |
+              PHPV=$(php -r 'echo PHP_MAJOR_VERSION.".".PHP_MINOR_VERSION;')
+              sudo apt-get update -qq && sudo apt-get install -y -qq php${PHPV}-pcov
+              composer install --no-interaction --prefer-dist
+            displayName: Instalar pcov y dependencias
+          - script: |
+              mkdir -p reports
+              php -d pcov.directory=app vendor/bin/phpunit \
+                --log-junit reports/junit.xml \
+                --coverage-clover coverage.xml \
+                --coverage-cobertura reports/cobertura.xml \
+                --coverage-html reports/coverage-html
+            displayName: Ejecutar pruebas unitarias
+          - script: |
+              python3 - <<'PY'
+              import os, sys
+              import xml.etree.ElementTree as ET
+              umbral = float(os.environ["COVERAGE_THRESHOLD"])
+              m = ET.parse("coverage.xml").getroot().find("project").find("metrics")
+              total, cubiertas = int(m.get("statements")), int(m.get("coveredstatements"))
+              pct = 100.0 * cubiertas / total if total else 0.0
+              print(f"Cobertura: {pct:.2f}% (umbral minimo: {umbral}%)")
+              sys.exit(0 if pct >= umbral else 1)
+              PY
+            displayName: Verificar umbral minimo de cobertura
+          - task: PublishTestResults@2
+            condition: always()
+            inputs:
+              testResultsFormat: JUnit
+              testResultsFiles: reports/junit.xml
+          - task: PublishCodeCoverageResults@2
+            condition: always()
+            inputs:
+              summaryFileLocation: reports/cobertura.xml
+          - task: PublishPipelineArtifact@1
+            condition: always()
+            inputs:
+              targetPath: reports
+              artifact: reporte-pruebas-cobertura

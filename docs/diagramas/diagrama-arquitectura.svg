@@ -1,0 +1,72 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="440" viewBox="0 0 1120 440" font-family="Arial, Helvetica, sans-serif">
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#333"/>
+    </marker>
+  </defs>
+  <rect width="1120" height="440" fill="#ffffff"/>
+  <text x="30" y="30" font-size="18" font-weight="bold" fill="#111">Arquitectura de RedTutor (MVC en capas)</text>
+
+  <!-- Fila 1: recorrido de la petición -->
+  <g stroke="#333" stroke-width="1.5" fill="#eef3fb">
+    <rect x="30"  y="60" width="170" height="64" rx="8"/>
+    <rect x="260" y="60" width="170" height="64" rx="8"/>
+    <rect x="490" y="60" width="170" height="64" rx="8"/>
+    <rect x="720" y="60" width="170" height="64" rx="8" fill="#e6f4ea"/>
+    <rect x="940" y="60" width="150" height="64" rx="8" fill="#fdf1e3"/>
+  </g>
+  <g font-size="14" text-anchor="middle" fill="#111">
+    <text x="115" y="88">Navegador</text><text x="115" y="108" font-size="12" fill="#555">Usuario</text>
+    <text x="345" y="88">public/index.php</text><text x="345" y="108" font-size="12" fill="#555">Punto de entrada</text>
+    <text x="575" y="88">routes/routes.php</text><text x="575" y="108" font-size="12" fill="#555">Enrutador</text>
+    <text x="805" y="88">Controladores</text><text x="805" y="108" font-size="12" fill="#555">app/controllers</text>
+    <text x="1015" y="88">Auth0</text><text x="1015" y="108" font-size="12" fill="#555">Autenticación</text>
+  </g>
+  <g stroke="#333" stroke-width="1.5" marker-end="url(#a)" fill="none">
+    <line x1="200" y1="92" x2="258" y2="92"/>
+    <line x1="430" y1="92" x2="488" y2="92"/>
+    <line x1="660" y1="92" x2="718" y2="92"/>
+    <line x1="890" y1="92" x2="938" y2="92"/>
+  </g>
+
+  <!-- Fila 2: capas internas -->
+  <g stroke="#333" stroke-width="1.5" fill="#eef3fb">
+    <rect x="550" y="210" width="170" height="64" rx="8" fill="#f3e8fb"/>
+    <rect x="780" y="210" width="170" height="64" rx="8" fill="#e6f4ea"/>
+  </g>
+  <g stroke="#333" stroke-width="1.5" fill="#e6f4ea">
+    <rect x="320" y="210" width="170" height="64" rx="8" fill="#e6f4ea"/>
+  </g>
+  <g font-size="14" text-anchor="middle" fill="#111">
+    <text x="635" y="238">Vistas</text><text x="635" y="258" font-size="12" fill="#555">app/views</text>
+    <text x="865" y="238">Modelos</text><text x="865" y="258" font-size="12" fill="#555">app/models</text>
+    <text x="405" y="238">Servicios</text><text x="405" y="258" font-size="12" fill="#555">app/services</text>
+  </g>
+  <g stroke="#333" stroke-width="1.5" fill="none" marker-end="url(#a)">
+    <polyline points="805,124 805,167 635,167 635,208"/>
+    <polyline points="805,124 805,167 865,167 865,208"/>
+    <polyline points="805,124 805,167 405,167 405,208"/>
+  </g>
+
+  <!-- Fila 3: datos y sistemas externos -->
+  <g stroke="#333" stroke-width="1.5">
+    <rect x="780" y="340" width="170" height="64" rx="8" fill="#fdf1e3"/>
+    <rect x="320" y="340" width="170" height="64" rx="8" fill="#fdf1e3"/>
+  </g>
+  <g font-size="14" text-anchor="middle" fill="#111">
+    <text x="865" y="368">MySQL</text><text x="865" y="388" font-size="12" fill="#555">Base de datos redtutor</text>
+    <text x="405" y="368">API de eventos</text><text x="405" y="388" font-size="12" fill="#555">Kafka</text>
+  </g>
+  <g stroke="#333" stroke-width="1.5" marker-end="url(#a)" fill="none">
+    <line x1="865" y1="274" x2="865" y2="338"/>
+    <line x1="405" y1="274" x2="405" y2="338"/>
+  </g>
+
+  <!-- Leyenda -->
+  <g font-size="12" fill="#555">
+    <text x="30" y="330">Presentación: Navegador, Vistas</text>
+    <text x="30" y="350">Control: Punto de entrada, Enrutador, Controladores</text>
+    <text x="30" y="370">Lógica y datos: Servicios, Modelos, MySQL</text>
+    <text x="30" y="390">Externos: Auth0, API de eventos (Kafka)</text>
+  </g>
+</svg>
