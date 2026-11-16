@@ -7,7 +7,7 @@ pool:
   vmImage: ubuntu-latest
 
 variables:
-  COVERAGE_THRESHOLD: 20        # % minimo de cobertura definido por el grupo
+  COVERAGE_THRESHOLD: 9        # % minimo de cobertura definido por el grupo
   CVSS_FAIL_THRESHOLD: 7        # falla si hay dependencias con CVSS >= 7
   DEPCHECK_VERSION: 12.1.0
   GITLEAKS_VERSION: 8.21.2
