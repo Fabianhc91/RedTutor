@@ -41,17 +41,17 @@ function env($key, $default = null)
 function base_url($path = '')
 {
     $scheme = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http';
-    $host = $_SERVER['HTTP_HOST'] ?? 'localhost';
-    $basePath = '/redtutor';
 
-    $base = $scheme . '://' . $host . $basePath;
+    // Solo se aceptan hosts de una lista permitida (evita Host header injection)
+    $allowedHosts = array_filter(array_map('trim', explode(',', (string) env('ALLOWED_HOSTS', 'localhost'))));
+    $requestHost  = $_SERVER['HTTP_HOST'] ?? 'localhost';
+    $serverName   = in_array($requestHost, $allowedHosts, true) ? $requestHost : ($allowedHosts[0] ?? 'localhost');
+
+    $basePath = '/redtutor';
+    $base = $scheme . '://' . $serverName . $basePath;
     $path = ltrim((string) $path, '/');
 
-    if ($path === '') {
-        return $base;
-    }
-
-    return $base . '/' . $path;
+    return $path === '' ? $base : $base . '/' . $path;
 }
 
 function e($value)

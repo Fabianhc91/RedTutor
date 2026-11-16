@@ -9,13 +9,13 @@ class Database
 {
     public static function getConnection()
     {
-        $host = env('DB_HOST', 'localhost');
+        $dbHost = env('DB_HOST', 'localhost');
         $dbName = env('DB_NAME', 'redtutor');
         $user = env('DB_USER', 'root');
         $pass = env('DB_PASS', '');
         $charset = env('DB_CHARSET', 'utf8mb4');
 
-        $dsn = "mysql:host={$host};dbname={$dbName};charset={$charset}";
+        $dsn = "mysql:host={$dbHost};dbname={$dbName};charset={$charset}";
 
         try {
             $pdo = new PDO($dsn, $user, $pass, [

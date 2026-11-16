@@ -118,6 +118,11 @@ stages:
             displayName: Cache de la base de datos de vulnerabilidades
           - script: |
               mkdir -p reports
+              echo "Longitud de NVD_API_KEY: ${#NVD_API_KEY}"
+              if [ "${#NVD_API_KEY}" -ne 36 ]; then
+                echo "##vso[task.logissue type=error]NVD_API_KEY no llego al pipeline o es invalida"
+                exit 1
+              fi
               curl -sSL -o dc.zip "https://github.com/dependency-check/DependencyCheck/releases/download/v$(DEPCHECK_VERSION)/dependency-check-$(DEPCHECK_VERSION)-release.zip"
               unzip -q dc.zip
               ./dependency-check/bin/dependency-check.sh \
@@ -150,16 +155,21 @@ stages:
             displayName: Iniciar MySQL para las pruebas
           - script: |
               PHPV=$(php -r 'echo PHP_MAJOR_VERSION.".".PHP_MINOR_VERSION;')
-              sudo apt-get update -qq && sudo apt-get install -y -qq php${PHPV}-pcov
+              sudo apt-get update -y
+              sudo apt-get install -y php${PHPV}-pcov || sudo apt-get install -y php-pcov || sudo apt-get install -y php${PHPV}-xdebug
+              php -m | grep -i -E "pcov|xdebug" || {
+                echo "##vso[task.logissue type=error]No hay driver de cobertura (pcov/xdebug)"; exit 1; }
               composer install --no-interaction --prefer-dist
-            displayName: Instalar pcov y dependencias
+            displayName: Instalar driver de cobertura y dependencias
           - script: |
               mkdir -p reports
-              php -d pcov.directory=app vendor/bin/phpunit \
+              XDEBUG_MODE=coverage php -d pcov.directory=app vendor/bin/phpunit \
                 --log-junit reports/junit.xml \
                 --coverage-clover coverage.xml \
                 --coverage-cobertura reports/cobertura.xml \
                 --coverage-html reports/coverage-html
+              test -f coverage.xml || {
+                echo "##vso[task.logissue type=error]PHPUnit no genero coverage.xml"; exit 1; }
             displayName: Ejecutar pruebas unitarias
           - script: |
               python3 - <<'PY'
