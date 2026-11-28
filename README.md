@@ -79,3 +79,4 @@ Esto confirma que la lógica del proyecto se valida con pruebas reales, no con p
 - No se almacenan contraseñas de usuario en MySQL.
 - El identificador principal de enlace es `auth0_id`.
 - Los perfiles se manejan como `1 = Tutor` y `2 = Estudiante`.
+- Se realiza actualización en el yml para que la hacer un commit se dispare automáticamente los jobs
