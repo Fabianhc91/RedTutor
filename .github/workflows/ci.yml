@@ -1,0 +1,139 @@
+name: CI RedTutor
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+    branches: [Develop, Integration, main]
+
+permissions:
+  contents: read
+
+env:
+  COVERAGE_THRESHOLD: 9
+  CVSS_FAIL_THRESHOLD: 7
+  DEPCHECK_VERSION: 12.1.0
+  GITLEAKS_VERSION: 8.21.2
+
+jobs:
+  secretos:
+    name: Deteccion de secretos (Gitleaks)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Escanear el repositorio en busca de secretos
+        run: |
+          mkdir -p reports
+          curl -sSL -o gitleaks.tgz "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          tar -xzf gitleaks.tgz gitleaks
+          ./gitleaks detect --source . --no-git --redact \
+            --report-format json --report-path reports/gitleaks.json \
+            --exit-code 1 --verbose
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: reporte-secretos
+          path: reports
+
+  dependencias:
+    name: OWASP Dependency-Check
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: ~/dc-data
+          key: depcheck-${{ runner.os }}-v1
+      - name: Analizar dependencias de Composer
+        env:
+          NVD_API_KEY: ${{ secrets.NVD_API_KEY }}
+        run: |
+          mkdir -p reports
+          if [ "${#NVD_API_KEY}" -ne 36 ]; then
+            echo "::error::NVD_API_KEY no está definida o es inválida"
+            exit 1
+          fi
+          curl -sSL -o dc.zip "https://github.com/dependency-check/DependencyCheck/releases/download/v${DEPCHECK_VERSION}/dependency-check-${DEPCHECK_VERSION}-release.zip"
+          unzip -q dc.zip
+          for i in 1 2 3 4; do
+            ./dependency-check/bin/dependency-check.sh --updateonly \
+              --data "$HOME/dc-data" \
+              --nvdApiKey "$NVD_API_KEY" \
+              --nvdApiDelay 6000 && break
+            echo "Intento $i falló, esperando 120 segundos..."
+            sleep 120
+          done
+          ./dependency-check/bin/dependency-check.sh \
+            --project RedTutor --scan composer.lock \
+            --format HTML --format JSON --out reports \
+            --data "$HOME/dc-data" \
+            --noupdate \
+            --failOnCVSS "$CVSS_FAIL_THRESHOLD"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: reporte-dependency-check
+          path: reports
+
+  sast:
+    name: Analisis estatico (Semgrep)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Ejecutar SAST
+        run: |
+          mkdir -p reports
+          pip3 install --user semgrep
+          export PATH="$PATH:$HOME/.local/bin"
+          semgrep scan --config p/php --config p/owasp-top-ten --metrics=off --error \
+            --json-output=reports/semgrep.json --text-output=reports/semgrep.txt \
+            app public routes
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: reporte-sast
+          path: reports
+
+  pruebas:
+    name: Pruebas unitarias y cobertura (PHPUnit)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          coverage: xdebug
+          tools: composer
+      - name: Iniciar MySQL
+        run: |
+          sudo systemctl start mysql
+          for i in $(seq 1 20); do mysqladmin ping --silent && break; sleep 2; done
+          sudo mysql -uroot -proot -e "ALTER USER 'root'@'localhost' IDENTIFIED BY ''; FLUSH PRIVILEGES;" \
+            || sudo mysql -e "ALTER USER 'root'@'localhost' IDENTIFIED BY ''; FLUSH PRIVILEGES;"
+      - name: Instalar dependencias
+        run: composer install --no-interaction --prefer-dist
+      - name: Ejecutar pruebas unitarias
+        run: |
+          mkdir -p reports
+          XDEBUG_MODE=coverage vendor/bin/phpunit --testdox \
+            --log-junit reports/junit.xml \
+            --coverage-clover coverage.xml \
+            --coverage-html reports/coverage-html
+      - name: Verificar umbral minimo de cobertura
+        run: |
+          python3 - <<'PY'
+          import os, sys
+          import xml.etree.ElementTree as ET
+          umbral = float(os.environ["COVERAGE_THRESHOLD"])
+          m = ET.parse("coverage.xml").getroot().find("project").find("metrics")
+          total, cubiertas = int(m.get("statements")), int(m.get("coveredstatements"))
+          pct = 100.0 * cubiertas / total if total else 0.0
+          print(f"Cobertura: {pct:.2f}% (umbral minimo: {umbral}%)")
+          sys.exit(0 if pct >= umbral else 1)
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: reporte-pruebas-cobertura
+          path: reports
