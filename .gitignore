@@ -1,0 +1,8 @@
+.env
+vendor/
+reports/
+coverage.xml
+.scannerwork/
+.phpunit.result.cache
+/.vscode/
+*.log
